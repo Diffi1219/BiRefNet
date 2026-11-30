@@ -197,7 +197,7 @@ class Config():
         self.device = [0, 'cpu'][0]     # .to(0) == .to('cuda:0')
 
         self.batch_size_valid = 1
-        self.rand_seed = 7
+        self.rand_seed = 42
         self.backbone_checkpoint = None
         self.dataset_root = None
         self.binary_masks = False

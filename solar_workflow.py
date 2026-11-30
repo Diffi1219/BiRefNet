@@ -24,7 +24,7 @@ from solar_checkpoint import (
     checkpoint_epoch, checkpoints, latest_checkpoint, prune_recent, restore_best,
     resume_checkpoint, save_checkpoint, specified_path,
 )
-from utils import AverageMeter, Logger, check_state_dict, set_seed
+from utils import AverageMeter, Logger, capture_rng_state, check_state_dict, restore_rng_state, set_seed
 
 
 REPO_ROOT = Path(__file__).resolve().parent
@@ -137,6 +137,7 @@ def _train(cfg, folder, device, autocast, settings_text, logger):
     scaler = torch.amp.GradScaler(device.type, enabled=cfg.mixed_precision == 'fp16')
     criterion = PixLoss(cfg)
     epoch, global_step, best_epoch, best_iou = 0, 0, 0, -math.inf
+    rng_state = None
 
     logger.info(f'Config\n{settings_text}')
     if state is not None:
@@ -146,6 +147,7 @@ def _train(cfg, folder, device, autocast, settings_text, logger):
         if scaler.is_enabled() and state['scaler']:
             scaler.load_state_dict(state['scaler'])
         epoch, global_step = state['epoch'], state['global_step']
+        rng_state = state.get('rng_state')
         best_epoch, best_iou = restore_best(folder, ckpt, state, logger)
         prune_recent(folder, cfg.keep_recent)
         del state
@@ -169,8 +171,9 @@ def _train(cfg, folder, device, autocast, settings_text, logger):
         SummaryWriter(folder / 'updates', purge_step=global_step + 1 if ckpt else None) as train_writer,
         SummaryWriter(folder / 'validation', purge_step=epoch + 1 if ckpt else None) as val_writer,
     ):
+        if rng_state is not None:
+            restore_rng_state(rng_state, device)
         for epoch in range(epoch + 1, cfg.epochs + 1):
-            set_seed(cfg.rand_seed + epoch)
             global_step, epoch_loss = train_epoch(
                 model, train_loader, optimizer, scaler, criterion, device, autocast,
                 epoch, global_step, cfg.log_interval, train_writer, logger,
@@ -189,6 +192,7 @@ def _train(cfg, folder, device, autocast, settings_text, logger):
                 'scheduler_type': scheduler_name,
                 'optimizer': optimizer.state_dict(), 'scheduler': scheduler.state_dict(), 'scaler': scaler.state_dict(),
                 'best_epoch': best_epoch, 'best_iou': best_iou, 'val_metrics': scores,
+                'rng_state': capture_rng_state(device),
             }, folder, cfg.keep_recent)
             train_writer.flush()
             val_writer.flush()

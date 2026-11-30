@@ -109,3 +109,22 @@ def set_seed(seed):
     np.random.seed(seed)
     random.seed(seed)
     torch.backends.cudnn.deterministic = True
+
+
+def capture_rng_state(device):
+    algorithm, keys, *position = np.random.get_state()
+    return {
+        'python': random.getstate(),
+        'numpy': (algorithm, keys.tolist(), *position),
+        'torch': torch.get_rng_state(),
+        'cuda': torch.cuda.get_rng_state(device) if device.type == 'cuda' else None,
+    }
+
+
+def restore_rng_state(state, device):
+    random.setstate(state['python'])
+    algorithm, keys, *position = state['numpy']
+    np.random.set_state((algorithm, np.asarray(keys, dtype=np.uint32), *position))
+    torch.set_rng_state(state['torch'])
+    if device.type == 'cuda' and state['cuda'] is not None:
+        torch.cuda.set_rng_state(state['cuda'], device)

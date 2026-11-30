@@ -27,7 +27,7 @@ python -c "import torch; print(torch.__version__, torch.version.cuda, torch.cuda
 python train.py configs/birefnet_r50_solar_general.py
 ```
 
-续训会恢复优化器、学习率调度器和全局更新步。要延长训练，调大 `epochs` 后重跑命令。要开始独立实验，复制配置并换文件名。要从指定轮次另开实验，在新配置的 `resume` 填检查点路径。
+续训会恢复优化器、学习率调度器、全局更新步，以及新版检查点里的随机状态。要延长训练，调大 `epochs` 后重跑命令。要开始独立实验，复制配置并换文件名。要从指定轮次另开实验，在新配置的 `resume` 填检查点路径。
 
 ## 3. 测试
 
@@ -69,5 +69,7 @@ tensorboard --logdir work_dir/birefnet_r50_solar_general
 | 记录间隔、保留数、验证和测试预览图数、预测阈值 | `log_interval`、`keep_recent`、`visual_count`、`test_visual_count`、`threshold` |
 
 快速小测可在独立配置里用 `sample_indices` 选择 `train`、`val`、`test` 的样本索引。索引从 0 开始，基于每个划分按文件名的排序。程序直接读取原数据。正式运行保留 `sample_indices={}`。
+
+正式训练的 `rand_seed=42`。每次启动初始化随机数生成器，训练中的洗牌和随机增强沿同一随机序列运行。
 
 `mixed_precision` 可选 `'bf16'`、`'fp16'` 或 `'no'`。正式配置按轮执行余弦下降，`min_lr_ratio` 为各参数组最低学习率与其初始学习率的比值。续训沿用检查点内的优化器参数和学习率计划。延长余弦训练时，达到原计划最低值后保持该值。改学习率计划或模型结构时，使用新配置名开启实验。配置里的相对路径以 BiRefNet 根目录为基准。
