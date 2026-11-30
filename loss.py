@@ -57,6 +57,13 @@ class IoULoss(torch.nn.Module):
         return IoU
 
 
+class SoftIoULoss(nn.Module):
+    def forward(self, probabilities, target):
+        intersection = (probabilities * target).flatten(1).sum(dim=1)
+        union = (probabilities + target).flatten(1).sum(dim=1) - intersection
+        return (1 - (intersection + 1) / (union + 1)).mean()
+
+
 class StructureLoss(torch.nn.Module):
     def __init__(self):
         super(StructureLoss, self).__init__()
@@ -126,16 +133,18 @@ class PixLoss(nn.Module):
     """
     Pixel loss for each refined map output.
     """
-    def __init__(self):
+    def __init__(self, cfg=None):
         super(PixLoss, self).__init__()
-        self.config = Config()
-        self.lambdas_pix_last = self.config.lambdas_pix_last
+        self.config = cfg or Config()
+        self.lambdas_pix_last = self.config.lambdas_pix_last.copy()
 
         self.criterions_last = {}
         if 'bce' in self.lambdas_pix_last and self.lambdas_pix_last['bce']:
-            self.criterions_last['bce'] = nn.BCELoss()
+            self.criterions_last['bce'] = nn.BCEWithLogitsLoss()
         if 'iou' in self.lambdas_pix_last and self.lambdas_pix_last['iou']:
             self.criterions_last['iou'] = IoULoss()
+        if self.lambdas_pix_last.get('soft_iou'):
+            self.criterions_last['soft_iou'] = SoftIoULoss()
         if 'iou_patch' in self.lambdas_pix_last and self.lambdas_pix_last['iou_patch']:
             self.criterions_last['iou_patch'] = PatchIoULoss()
         if 'ssim' in self.lambdas_pix_last and self.lambdas_pix_last['ssim']:
@@ -151,17 +160,19 @@ class PixLoss(nn.Module):
         if 'structure' in self.lambdas_pix_last and self.lambdas_pix_last['structure']:
             self.criterions_last['structure'] = StructureLoss()
 
-    def forward(self, scaled_preds, gt, pix_loss_lambda=1.0):
+    def forward(self, scaled_preds, gt, pix_loss_lambda=1.0, log_components=True):
         loss = 0.
         loss_dict = {}
         for _, pred_lvl in enumerate(scaled_preds):
             if pred_lvl.shape != gt.shape:
                 pred_lvl = nn.functional.interpolate(pred_lvl, size=gt.shape[2:], mode='bilinear', align_corners=True)
+            probabilities = pred_lvl.sigmoid()
             for criterion_name, criterion in self.criterions_last.items():
-                _loss = criterion(pred_lvl.sigmoid(), gt) * self.lambdas_pix_last[criterion_name] * pix_loss_lambda
+                prediction = pred_lvl if criterion_name == 'bce' else probabilities
+                _loss = criterion(prediction, gt) * self.lambdas_pix_last[criterion_name] * pix_loss_lambda
                 loss += _loss
-                loss_dict[criterion_name] = loss_dict.get(criterion_name, 0.) + _loss.item() / len(scaled_preds)
-                # print(criterion_name, _loss.item())
+                if log_components:
+                    loss_dict[criterion_name] = loss_dict.get(criterion_name, 0.) + _loss.item() / len(scaled_preds)
         return loss, loss_dict
 
 

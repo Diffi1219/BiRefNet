@@ -1,7 +1,6 @@
-import os
 import random
+from pathlib import Path
 import numpy as np
-import cv2
 from tqdm import tqdm
 from PIL import Image
 from torch.utils import data
@@ -14,6 +13,9 @@ from utils import path_to_image
 
 Image.MAX_IMAGE_PIXELS = None       # remove DecompressionBombWarning
 config = Config()
+IMAGE_EXTENSIONS = {'.png', '.jpg', '.jpeg', '.tif', '.tiff'}
+IMAGE_MEAN = (0.485, 0.456, 0.406)
+IMAGE_STD = (0.229, 0.224, 0.225)
 _class_labels_TR_sorted = (
     'Airplane, Ant, Antenna, Archery, Axe, BabyCarriage, Bag, BalanceBeam, Balcony, Balloon, Basket, BasketballHoop, Beatle, Bed, Bee, Bench, Bicycle, '
     'BicycleFrame, BicycleStand, Boat, Bonsai, BoomLift, Bridge, BunkBed, Butterfly, Button, Cable, CableLift, Cage, Camcorder, Cannon, Canoe, Car, '
@@ -34,74 +36,83 @@ class_labels_TR_sorted = _class_labels_TR_sorted.split(', ')
 
 
 class MyData(data.Dataset):
-    def __init__(self, datasets, data_size, is_train=True):
+    def __init__(self, datasets, data_size, is_train=True, cfg=None):
         # data_size is None when using dynamic_size or data_size is manually set to None (for inference in the original size).
+        self.config = cfg or config
         self.is_train = is_train
         self.data_size = data_size
-        self.load_all = config.load_all
-        self.device = config.device
-        valid_extensions = ['.png', '.jpg', '.PNG', '.JPG', '.JPEG']
+        self.load_all = self.config.load_all
+        self.device = self.config.device
 
-        if self.is_train and config.auxiliary_classification:
+        if self.is_train and self.config.auxiliary_classification:
             self.cls_name2id = {_name: _id for _id, _name in enumerate(class_labels_TR_sorted)}
         self.transform_image = transforms.Compose([
             transforms.ToTensor(),
-            transforms.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225]),
+            transforms.Normalize(IMAGE_MEAN, IMAGE_STD),
         ])
         self.transform_label = transforms.Compose([
             transforms.ToTensor(),
         ])
-        dataset_root = os.path.join(config.data_root_dir, config.task)
-        # datasets can be a list of different datasets for training on combined sets.
+        dataset_root = Path(self.config.dataset_root or Path(self.config.data_root_dir) / self.config.task)
         self.image_paths = []
-        for dataset in datasets.split('+'):
-            image_root = os.path.join(dataset_root, dataset, 'im')
-            self.image_paths += [os.path.join(image_root, p) for p in os.listdir(image_root) if any(p.endswith(ext) for ext in valid_extensions)]
         self.label_paths = []
-        for p in self.image_paths:
-            for ext in valid_extensions:
-                ## 'im' and 'gt' may need modifying
-                p_gt = p.replace('/im/', '/gt/')[:-(len(p.split('.')[-1])+1)] + ext
-                file_exists = False
-                if os.path.exists(p_gt):
-                    self.label_paths.append(p_gt)
-                    file_exists = True
-                    break
-            if not file_exists:
-                print('Not exists:', p_gt)
-
-        if len(self.label_paths) != len(self.image_paths):
-            set_image_paths = set([os.path.splitext(p.split(os.sep)[-1])[0] for p in self.image_paths])
-            set_label_paths = set([os.path.splitext(p.split(os.sep)[-1])[0] for p in self.label_paths])
-            print('Path diff:', set_image_paths - set_label_paths)
-            raise ValueError(f"There are different numbers of images ({len(self.label_paths)}) and labels ({len(self.image_paths)})")
+        for dataset in datasets.split('+'):
+            split = dataset_root / dataset
+            images = self._index_by_stem(split / 'image')
+            labels = self._index_by_stem(split / 'label')
+            missing = images.keys() - labels.keys()
+            if not images or missing:
+                raise ValueError(f'{split}: {len(images)} images, missing labels for {sorted(missing)[:5]}')
+            for stem in sorted(images):
+                self.image_paths.append(str(images[stem]))
+                self.label_paths.append(str(labels[stem]))
 
         if self.load_all:
             self.images_loaded, self.labels_loaded = [], []
             self.class_labels_loaded = []
             # for image_path, label_path in zip(self.image_paths, self.label_paths):
             for image_path, label_path in tqdm(zip(self.image_paths, self.label_paths), total=len(self.image_paths)):
-                _image = path_to_image(image_path, size=self.data_size, color_type='rgb')
-                _label = path_to_image(label_path, size=self.data_size, color_type='gray')
+                _image, _label = self._read_pair(image_path, label_path)
                 self.images_loaded.append(_image)
                 self.labels_loaded.append(_label)
                 self.class_labels_loaded.append(
-                    self.cls_name2id[label_path.split('/')[-1].split('#')[3]] if self.is_train and config.auxiliary_classification else -1
+                    self._class_label(label_path)
                 )
+
+    @staticmethod
+    def _index_by_stem(folder):
+        indexed = {}
+        for path in folder.iterdir():
+            if not path.is_file() or path.suffix.lower() not in IMAGE_EXTENSIONS:
+                continue
+            stem = path.stem.casefold()
+            if stem in indexed:
+                raise ValueError(f'Duplicate filenames in {folder}: {indexed[stem].name}, {path.name}')
+            indexed[stem] = path
+        return indexed
+
+    def _read_pair(self, image_path, label_path):
+        image = path_to_image(image_path, size=self.data_size, color_type='rgb')
+        label = path_to_image(label_path, size=self.data_size, color_type='gray', binary_mask=self.config.binary_masks)
+        return image, label
+
+    def _class_label(self, label_path):
+        if self.is_train and self.config.auxiliary_classification:
+            return self.cls_name2id[Path(label_path).name.split('#')[3]]
+        return -1
 
     def __getitem__(self, index):
         if self.load_all:
-            image = self.images_loaded[index]
+            image = self.images_loaded[index].copy()
             label = self.labels_loaded[index]
-            class_label = self.class_labels_loaded[index] if self.is_train and config.auxiliary_classification else -1
+            class_label = self.class_labels_loaded[index]
         else:
-            image = path_to_image(self.image_paths[index], size=self.data_size, color_type='rgb')
-            label = path_to_image(self.label_paths[index], size=self.data_size, color_type='gray')
-            class_label = self.cls_name2id[self.label_paths[index].split('/')[-1].split('#')[3]] if self.is_train and config.auxiliary_classification else -1
+            image, label = self._read_pair(self.image_paths[index], self.label_paths[index])
+            class_label = self._class_label(self.label_paths[index])
 
         # loading image and label
         if self.is_train:
-            if config.background_color_synthesis:
+            if self.config.background_color_synthesis:
                 image.putalpha(label)
                 array_image = np.array(image)
                 array_foreground = array_image[:, :, :3].astype(np.float32)
@@ -125,7 +136,7 @@ class MyData(data.Dataset):
                         array_background[:, :, idx_channel] = random.randint(0, 255)
                 array_foreground_background = array_foreground * array_mask + array_background * (1 - array_mask)
                 image = Image.fromarray(array_foreground_background.astype(np.uint8))
-            image, label = preproc(image, label, preproc_methods=config.preproc_methods)
+            image, label = preproc(image, label, preproc_methods=self.config.preproc_methods, binary_mask=self.config.binary_masks)
         # else:
         #     if _label.shape[0] > 2048 or _label.shape[1] > 2048:
         #         _image = cv2.resize(_image, (2048, 2048), interpolation=cv2.INTER_LINEAR)
@@ -133,13 +144,14 @@ class MyData(data.Dataset):
 
         # At present, we use fixed sizes in inference, instead of consistent dynamic size with training.
         if self.is_train:
-            if config.dynamic_size is None:
+            if self.config.dynamic_size is None:
                 image, label = self.transform_image(image), self.transform_label(label)
         else:
             size_div_32 = (int(image.size[0] // 32 * 32), int(image.size[1] // 32 * 32))
             if image.size != size_div_32:
                 image = image.resize(size_div_32)
-                label = label.resize(size_div_32)
+                resample = Image.Resampling.NEAREST if self.config.binary_masks else Image.Resampling.BICUBIC
+                label = label.resize(size_div_32, resample)
             image, label = self.transform_image(image), self.transform_label(label)
 
         if self.is_train:
@@ -162,7 +174,7 @@ def custom_collate_fn(batch):
     transform_image = transforms.Compose([
         transforms.Resize(data_size[::-1]),
         transforms.ToTensor(),
-        transforms.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225]),
+        transforms.Normalize(IMAGE_MEAN, IMAGE_STD),
     ])
     transform_label = transforms.Compose([
         transforms.Resize(data_size[::-1]),

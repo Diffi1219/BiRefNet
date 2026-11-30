@@ -1,7 +1,7 @@
 torch>=2.5.0
 torchvision
 numpy<2
-opencv-python
+opencv-python<4.12
 timm
 scipy
 scikit-image
@@ -15,3 +15,5 @@ ipykernel
 
 huggingface-hub>0.25
 accelerate
+tensorboard
+filelock

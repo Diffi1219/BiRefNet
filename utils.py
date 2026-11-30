@@ -8,19 +8,29 @@ import cv2
 from PIL import Image
 
 
-def path_to_image(path, size=(1024, 1024), color_type=['rgb', 'gray'][0]):
+def path_to_image(path, size=(1024, 1024), color_type='rgb', binary_mask=False):
     if color_type.lower() == 'rgb':
         image = cv2.imread(path)
     elif color_type.lower() == 'gray':
-        image = cv2.imread(path, cv2.IMREAD_GRAYSCALE)
+        mode = cv2.IMREAD_UNCHANGED if binary_mask else cv2.IMREAD_GRAYSCALE
+        image = cv2.imread(path, mode)
     else:
         print('Select the color_type to return, either to RGB or gray image.')
         return
-    if size:
-        image = cv2.resize(image, size, interpolation=cv2.INTER_LINEAR)
+    if image is None:
+        raise ValueError(f'Cannot read image: {path}')
+    if binary_mask:
+        if image.ndim != 2 or np.any((image != 0) & (image != 1) & (image != 255)):
+            raise ValueError(f'Expected a single-channel 0/1 or 0/255 mask: {path}')
+        image = (image != 0).astype(np.uint8) * 255
+    if size and (image.shape[1], image.shape[0]) != tuple(size):
+        interpolation = cv2.INTER_NEAREST if color_type.lower() == 'gray' else cv2.INTER_LINEAR
+        image = cv2.resize(image, size, interpolation=interpolation)
     if color_type.lower() == 'rgb':
         image = Image.fromarray(cv2.cvtColor(image, cv2.COLOR_BGR2RGB)).convert('RGB')
     else:
+        if not binary_mask and image.max() <= 1:
+            image = image * 255
         image = Image.fromarray(image).convert('L')
     return image
 
@@ -43,9 +53,9 @@ def generate_smoothed_gt(gts):
 
 
 class Logger():
-    def __init__(self, path="log.txt"):
+    def __init__(self, path="log.txt", mode="w"):
         self.logger = logging.getLogger('BiRefNet')
-        self.file_handler = logging.FileHandler(path, "w")
+        self.file_handler = logging.FileHandler(path, mode, encoding='utf-8')
         self.stdout_handler = logging.StreamHandler()
         self.stdout_handler.setFormatter(logging.Formatter('%(asctime)s %(levelname)s %(message)s'))
         self.file_handler.setFormatter(logging.Formatter('%(asctime)s %(levelname)s %(message)s'))
@@ -58,8 +68,9 @@ class Logger():
         self.logger.info(txt)
     
     def close(self):
-        self.file_handler.close()
-        self.stdout_handler.close()
+        for handler in (self.file_handler, self.stdout_handler):
+            self.logger.removeHandler(handler)
+            handler.close()
 
 
 class AverageMeter(object):

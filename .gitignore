@@ -21,6 +21,11 @@ core-*-python-*
 .DS_Store
 __MACOSX/
 
+# Local training, evaluation and TensorBoard outputs
+/work_dir/
+events.out.tfevents.*
+.train.lock
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]

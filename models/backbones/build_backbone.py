@@ -10,7 +10,7 @@ from config import Config
 
 config = Config()
 
-def build_backbone(bb_name, pretrained=True, params_settings=''):
+def build_backbone(bb_name, pretrained=True, params_settings='', checkpoint=None):
     if bb_name == 'vgg16':
         bb_net = list(vgg16(weights=VGG16_Weights.DEFAULT if pretrained else None).children())[0]
         bb = nn.Sequential(OrderedDict({'conv1': bb_net[:10], 'conv2': bb_net[10:17], 'conv3': bb_net[17:24], 'conv4': bb_net[24:31]}))
@@ -18,7 +18,11 @@ def build_backbone(bb_name, pretrained=True, params_settings=''):
         bb_net = list(vgg16_bn(weights=VGG16_BN_Weights.DEFAULT if pretrained else None).children())[0]
         bb = nn.Sequential(OrderedDict({'conv1': bb_net[:14], 'conv2': bb_net[14:24], 'conv3': bb_net[24:34], 'conv4': bb_net[34:44]}))
     elif bb_name == 'resnet50':
-        bb_net = list(resnet50(weights=ResNet50_Weights.DEFAULT if pretrained else None).children())
+        weights = ResNet50_Weights.DEFAULT if pretrained and checkpoint is None else None
+        resnet = resnet50(weights=weights)
+        if pretrained and checkpoint is not None:
+            resnet.load_state_dict(torch.load(checkpoint, map_location='cpu', weights_only=True))
+        bb_net = list(resnet.children())
         bb = nn.Sequential(OrderedDict({'conv1': nn.Sequential(*bb_net[0:4], bb_net[4]), 'conv2': bb_net[5], 'conv3': bb_net[6], 'conv4': bb_net[7]}))
     else:
         bb = eval('{}({})'.format(bb_name, params_settings))

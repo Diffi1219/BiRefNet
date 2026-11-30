@@ -32,11 +32,11 @@ class BiRefNet(
     repo_url="https://github.com/ZhengPeng7/BiRefNet",
     tags=['Image Segmentation', 'Background Removal', 'Mask Generation', 'Dichotomous Image Segmentation', 'Camouflaged Object Detection', 'Salient Object Detection']
 ):
-    def __init__(self, bb_pretrained=True):
+    def __init__(self, bb_pretrained=True, cfg=None):
         super(BiRefNet, self).__init__()
-        self.config = Config()
+        self.config = cfg or Config()
         self.epoch = 1
-        self.bb = build_backbone(self.config.bb, pretrained=bb_pretrained)
+        self.bb = build_backbone(self.config.bb, pretrained=bb_pretrained, checkpoint=self.config.backbone_checkpoint)
 
         channels = self.config.lateral_channels_in_collection
 
@@ -47,12 +47,15 @@ class BiRefNet(
             )
 
         if self.config.squeeze_block:
+            block_name, repeats = self.config.squeeze_block.split('_x')
+            squeeze_block = globals()[block_name]
+            options = {'cfg': self.config} if squeeze_block in (BasicDecBlk, ResBlk) else {}
             self.squeeze_module = nn.Sequential(*[
-                eval(self.config.squeeze_block.split('_x')[0])(channels[0]+sum(self.config.cxt), channels[0])
-                for _ in range(eval(self.config.squeeze_block.split('_x')[1]))
+                squeeze_block(channels[0] + sum(self.config.cxt), channels[0], **options)
+                for _ in range(int(repeats))
             ])
 
-        self.decoder = Decoder(channels)
+        self.decoder = Decoder(channels, cfg=self.config)
 
         if self.config.freeze_bb:
             # Freeze the backbone...
@@ -117,9 +120,9 @@ class BiRefNet(
 
 
 class Decoder(nn.Module):
-    def __init__(self, channels):
+    def __init__(self, channels, cfg=None):
         super(Decoder, self).__init__()
-        self.config = Config()
+        self.config = cfg or Config()
         DecoderBlock = eval(self.config.dec_blk)
         LateralBlock = eval(self.config.lat_blk)
 
@@ -153,13 +156,14 @@ class Decoder(nn.Module):
         else:
             bb_neck_out_channels = channels.copy()
         dec_blk_out_channels = [c for c in bb_neck_out_channels[1:]] + [bb_neck_out_channels[-1] // 2]
+        dec_blk_in_channels = bb_neck_out_channels
         if self.config.dec_ipt:
             dec_blk_in_channels = [bb_neck_out_channels[i] + ipt_blk_out_channels[max(0, i - 1)] for i in range(len(bb_neck_out_channels))]
 
-        self.decoder_block4 = DecoderBlock(dec_blk_in_channels[0], dec_blk_out_channels[0])
-        self.decoder_block3 = DecoderBlock(dec_blk_in_channels[1], dec_blk_out_channels[1])
-        self.decoder_block2 = DecoderBlock(dec_blk_in_channels[2], dec_blk_out_channels[2])
-        self.decoder_block1 = DecoderBlock(dec_blk_in_channels[3], dec_blk_out_channels[3])
+        self.decoder_block4 = DecoderBlock(dec_blk_in_channels[0], dec_blk_out_channels[0], cfg=self.config)
+        self.decoder_block3 = DecoderBlock(dec_blk_in_channels[1], dec_blk_out_channels[1], cfg=self.config)
+        self.decoder_block2 = DecoderBlock(dec_blk_in_channels[2], dec_blk_out_channels[2], cfg=self.config)
+        self.decoder_block1 = DecoderBlock(dec_blk_in_channels[3], dec_blk_out_channels[3], cfg=self.config)
         self.conv_out1 = nn.Sequential(nn.Conv2d(dec_blk_out_channels[3] + (ipt_blk_out_channels[3] if self.config.dec_ipt else 0), 1, 1, 1, 0))
 
         # Backbone+PyramidNeck --> lateral block --> DecoderBlock

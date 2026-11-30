@@ -1,0 +1,50 @@
+settings = dict(
+    # Paths and data splits
+    dataset_root='C:/ZZworkspace/zyworkspace/project/datasets/dis/General',
+    training_set='train',
+    validation_set='val',
+    testsets='test',
+    sample_indices={},
+    work_dir='work_dir',
+
+    # Model and input
+    bb='resnet50',
+    backbone_checkpoint='C:/ZZworkspace/zyworkspace/project/weights/cv/resnet/resnet50-11ad3fa6.pth',
+    freeze_bb=False,
+    size=(512, 512),
+    batch_norm=True,
+    dec_ipt=True,
+    dec_ipt_split=True,
+    ms_supervision=False,
+    out_ref=False,
+    mul_scl_ipt='',
+    dec_att='',
+    binary_masks=True,
+    preproc_methods=('flip', 'rotate90'),
+
+    # Training
+    device='cuda:0',
+    mixed_precision='bf16',
+    batch_size=8,
+    batch_size_valid=2,
+    num_workers=2,
+    rand_seed=7,
+    epochs=50,
+    optimizer='AdamW',
+    lr=1e-4,
+    backbone_lr_multiplier=0.1,
+    weight_decay=1e-2,
+    lr_scheduler='cosine',
+    min_lr_ratio=0.05,
+    lambdas_pix_last={'bce': 1.0, 'soft_iou': 1.0},
+    finetune_last_epochs=0,
+
+    # Checkpoints and TensorBoard
+    resume='auto',
+    test_checkpoint='best',
+    keep_recent=3,
+    log_interval=50,
+    visual_count=4,
+    test_visual_count=10,
+    threshold=0.5,
+)

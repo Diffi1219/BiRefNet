@@ -96,7 +96,7 @@ def main(args):
             model = model.to(device)
             inference(
                 model, data_loader_test=data_loader_test, pred_root=args.pred_root,
-                method='--'.join([w.rstrip('.pth') for w in weights.split(os.sep)[-2:]]) + '-reso_{}'.format('x'.join([str(s) for s in data_size])),
+                method=os.path.join(os.path.basename(os.path.dirname(weights)), os.path.splitext(os.path.basename(weights))[0]) + '-reso_{}'.format('x'.join([str(s) for s in data_size])),
                 testset=testset, device=config.device
             )
 
@@ -105,9 +105,10 @@ if __name__ == '__main__':
     # Parameter from command line
     parser = argparse.ArgumentParser(description='')
     parser.add_argument('--ckpt', type=str, help='model folder')
-    parser.add_argument('--ckpt_folder', default=sorted(glob(os.path.join('ckpts', '*')))[-1], type=str, help='model folder')
+    # parser.add_argument('--ckpt_folder', default=sorted(glob(os.path.join('ckpts', '*')))[-1], type=str, help='model folder')
+    parser.add_argument('--ckpt_folder', default=None, type=str, help='model folder')
     parser.add_argument('--pred_root', default='e_preds', type=str, help='Output folder')
-    parser.add_argument('--resolution', default='default', type=str, help='WeixHei')
+    parser.add_argument('--resolution', default='config.size', type=str, help='WeixHei')
     parser.add_argument('--testsets',
                         default=config.testsets.replace(',', '+'),
                         type=str,

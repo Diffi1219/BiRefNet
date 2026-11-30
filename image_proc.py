@@ -104,13 +104,20 @@ def refine_foreground(image, mask, r=90, device='cuda'):
     return estimated_foreground
 
 
-def preproc(image, label, preproc_methods=['flip']):
+def preproc(image, label, preproc_methods=('flip',), binary_mask=False):
     if 'flip' in preproc_methods:
         image, label = cv_random_flip(image, label)
     if 'crop' in preproc_methods:
         image, label = random_crop(image, label)
     if 'rotate' in preproc_methods:
-        image, label = random_rotate(image, label)
+        image, label = random_rotate(image, label, binary_mask=binary_mask)
+    if 'rotate90' in preproc_methods:
+        rotations = [None, Image.Transpose.ROTATE_180]
+        if image.width == image.height:
+            rotations.extend([Image.Transpose.ROTATE_90, Image.Transpose.ROTATE_270])
+        rotation = random.choice(rotations)
+        if rotation is not None:
+            image, label = image.transpose(rotation), label.transpose(rotation)
     if 'enhance' in preproc_methods:
         image = color_enhance(image)
     if 'pepper' in preproc_methods:
@@ -138,12 +145,12 @@ def random_crop(image, label):
     return image.crop(random_region), label.crop(random_region)
 
 
-def random_rotate(image, label, angle=15):
+def random_rotate(image, label, angle=15, binary_mask=False):
     mode = Image.BICUBIC
     if random.random() > 0.8:
         random_angle = np.random.randint(-angle, angle)
         image = image.rotate(random_angle, mode)
-        label = label.rotate(random_angle, mode)
+        label = label.rotate(random_angle, Image.Resampling.NEAREST if binary_mask else mode)
     return image, label
 
 
