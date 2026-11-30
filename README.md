@@ -20,7 +20,7 @@
   <a href='https://www.sciopen.com/article/pdf/10.26599/AIR.2024.9150038.pdf'><img src='https://img.shields.io/badge/Journal-Paper-red'></a>&ensp; 
   <a href='https://arxiv.org/pdf/2401.03407'><img src='https://img.shields.io/badge/arXiv-Paper-red'></a>&ensp; 
   <a href='https://drive.google.com/file/d/1FWvKDWTnK9RsiywfCsIxsnQzqv-dlO5u/view'><img src='https://img.shields.io/badge/中文版-Paper-red'></a>&ensp; 
-  <a href='https://www.birefnet.top'><img src='https://img.shields.io/badge/Page-Project-red'></a>&ensp; 
+  <a href='https://www.birefnet.cv'><img src='https://img.shields.io/badge/Page-Project-red'></a>&ensp; 
   <a href='https://drive.google.com/drive/folders/1s2Xe0cjq-2ctnJBR24563yMSCOu4CcxM'><img src='https://img.shields.io/badge/GDrive-Stuff-green'></a>&ensp; 
   <a href='LICENSE'><img src='https://img.shields.io/badge/License-MIT-yellow'></a>&ensp; 
   <a href='https://huggingface.co/spaces/ZhengPeng7/BiRefNet_demo'><img src='https://img.shields.io/badge/%F0%9F%A4%97%20HF-Space-blue'></a>&ensp; 
@@ -55,7 +55,6 @@ This repo is the official implementation of "[**Bilateral Reference for High-Res
 * **`Jun 30, 2025`:**  We managed to accelerate refine_foreground by 8 times (~80ms now on 5090) with [the GPU implementation of fast-fg-est](https://github.com/ZhengPeng7/BiRefNet/issues/226#issuecomment-3016433728) (thanks to @lucasgblu) and upgrades on the pre-/post-processing of arrays there.
 * **`May 15, 2025`:**  We released a video of the tutorial (screen recording) on BiRefNet fine-tuning on both my [YouTube](https://youtu.be/FwGT_0V9E-k) and [Bilibili](https://www.bilibili.com/video/BV1dxEkzgE3J) channels.
 * **`Mar 31, 2025`:**  We released the [BiRefNet_dynamic](https://huggingface.co/ZhengPeng7/BiRefNet_dynamic) for general use, which was trained on images in a dynamic resolution range from `256x256` to `2304x2304` and shows great and **robust** performance on **any resolution** images! Thanks again to [Freepik](https://www.freepik.com) their kind GPU support.
-* **`Feb 12, 2025`:**  We released the [BiRefNet_HR-matting](https://huggingface.co/ZhengPeng7/BiRefNet_HR-matting) for general matting use, which was trained on images in `2048x2048` and shows great matting performance on higher resolution images! Thanks again to [Freepik](https://www.freepik.com) their kind GPU support.
 * **`Feb 12, 2025`:**  We released the [BiRefNet_HR-matting](https://huggingface.co/ZhengPeng7/BiRefNet_HR-matting) for general matting use, which was trained on images in `2048x2048` and shows great matting performance on higher resolution images! Thanks again to [Freepik](https://www.freepik.com) their kind GPU support.
 * **`Feb 1, 2025`:**  We released the [BiRefNet_HR](https://huggingface.co/ZhengPeng7/BiRefNet_HR) for general use, which was trained on images in `2048x2048` and shows great performance on higher resolution images! Thanks to [Freepik](https://www.freepik.com) for offering H200x4 GPU for this huge training (~3 weeks).
 * **`Jan 6, 2025`:**  Validate the success of FP16 inference with ~0 decrease of performance and better efficiency: the standard BiRefNet can run in `17 FPS` with `resolution==1024x1024` with `3.45GB GPU memory` on a single `RTX 4090`. Check more details in the model efficiency part below in [model zoo section](https://github.com/ZhengPeng7/BiRefNet?tab=readme-ov-file#model-zoo).
@@ -221,6 +220,8 @@ You can access the **inference API** service of BiRefNet on [FAL](https://fal.ai
 
 
 <details><summary><b>ONNX</b> conversion:</summary>
+    
+**Try to use the latest ONNX if possible!** For instance, the native DeformConv in opset-22 has a large improvement on memory / inference-time cost compared to legacy ones.
 
 > We converted from `.pth` weights files to `.onnx` files.  
 > We referred a lot to the [Kazuhito00/BiRefNet-ONNX-Sample](https://github.com/Kazuhito00/BiRefNet-ONNX-Sample), many thanks to @Kazuhito00.
@@ -239,6 +240,22 @@ You can access the **inference API** service of BiRefNet on [FAL](https://fal.ai
 Choose the one you like to try with clicks instead of code:  
 
 1. **Applications**:
+
+   + Thanks [CutoutVideo](https://cutoutvideo.com): CutoutVideo employs BiRefNet_HR-matting to export a transparent WebM and a green-screen MP4 of your custom video.
+
+    <p align="center"><img height="300" alt="CutoutVideo_screenshot" src="https://github.com/user-attachments/assets/95dc6efd-5b80-45b4-bb5f-4508ca97e3e9" /></p>
+
+   + Thanks [katana.video](https://katana.video/remove-background): katana.video has also provided an online service by BiRefNet_lite to remove image backgrounds at full resolution without uploading.
+
+    <p align="center"><img height="300" alt="CutoutVideo_screenshot" src="https://private-user-images.githubusercontent.com/5678502/708235604-23c2169b-253c-4e5f-ba44-7fefa287b468.png?jwt=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJnaXRodWIuY29tIiwiYXVkIjoicmF3LmdpdGh1YnVzZXJjb250ZW50LmNvbSIsImtleSI6ImtleTUiLCJleHAiOjE3OTYwMDA3MzgsIm5iZiI6MTc5NjAwMDQzOCwicGF0aCI6Ii81Njc4NTAyLzcwODIzNTYwNC0yM2MyMTY5Yi0yNTNjLTRlNWYtYmE0NC03ZmVmYTI4N2I0NjgucG5nP1gtQW16LUFsZ29yaXRobT1BV1M0LUhNQUMtU0hBMjU2JlgtQW16LUNyZWRlbnRpYWw9QUtJQVZDT0RZTFNBNTNQUUs0WkElMkYyMDI2MTEzMCUyRnVzLWVhc3QtMSUyRnMzJTJGYXdzNF9yZXF1ZXN0JlgtQW16LURhdGU9MjAyNjExMzBUMDEwMDM4WiZYLUFtei1FeHBpcmVzPTMwMCZYLUFtei1TaWduYXR1cmU9M2Q4NWI4ZGU3NWVjY2YwZDA1MGM5MmJkYzRmZjgyNjVlZGEyNDEyYWJlMjZmNThlNGRhOWYzN2JkY2NhYmYyYiZYLUFtei1TaWduZWRIZWFkZXJzPWhvc3QmcmVzcG9uc2UtY29udGVudC10eXBlPWltYWdlJTJGcG5nIn0.nGjv10bxfTVWYKgaS1Q6cseVjUZ11CtnkLxxfNrhJ4U" /></p>
+
+   + Thanks [sticraft](https://sticraft.com/background-eraser): Sticraft has also provided an online service for removing background with BiRefNet_lite. It runs with ONNX Runtime Web to avoid sending your images to the server.
+
+    <p align="center"><img height="300" alt="Sticraft_screenshot" src="https://github.com/user-attachments/assets/f01d8f2f-177e-46b7-b9d5-787bdd45f74d" /></p>
+
+   + Thanks [SafeResize](https://saferesize.com/remove-background): SafeResize has provided an online interface for using BiRefNet_lite to remove photo backgrounds **entirely in your browser** with ONNX Runtime Web.
+
+    <p align="center"><img height="300" alt="SafeResize_screenshot" src="https://github.com/user-attachments/assets/20df90fb-ed60-45ab-9ecc-33eddd4473be" /></p>
 
    + Thanks [CNAPS.AI/BiRefNet](https://docs.cnaps.ai/birefnet): CNAPS.AI has provided a flexible [workflow](https://cnaps.ai/community/318c3e9a-c93c-462a-8d26-e725f1c0a95e) of BiRefNet on their online inference service platform. You can check their [blog](https://docs.cnaps.ai/birefnet) for an easy tutorial and more adaptable parameters to better use BiRefNet there.
 
