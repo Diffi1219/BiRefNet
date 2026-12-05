@@ -50,9 +50,10 @@ tensorboard --logdir work_dir/birefnet_r50_solar_general
 | `train/updates/` | Scalars 的 `train/loss`、`train/lr`、`train/lr_backbone`，每 50 个全局更新步记录一次 |
 | `train/validation/` | Scalars 的 `train/epoch_loss` 和 `val/*`。Images 的四个固定样本用 epoch 切换，两者的 step 都是 epoch |
 | `train/` | `train.log`、最近三个 `epoch_*.pth` 和一个 `best_epoch_*.pth` |
-| `test/<时间戳>/` | `test.log`，Scalars 的 `test/*`，以及 Images 中按文件名排序的前 10 张测试四联图。step 为载入权重的 epoch |
+| `test/<时间戳>/` | `test.log`、TensorBoard 事件文件，以及 `vis/` 中全部测试图片的二值预测掩码。 |
+| `test/<时间戳>/vis/` | 每个测试样本一个 PNG，文件名为原标签文件主名加 `.png`，前景为 255、背景为 0。 |
 
-表中的目录均位于 `work_dir/<配置文件名>/` 下。`val/*` 和 `test/*` 都包含像素 Accuracy、前景 Precision、Recall、F1 和 IoU。四联图只写入 TensorBoard 事件文件。
+表中的目录均位于 `work_dir/<配置文件名>/` 下。`val/*` 和 `test/*` 都包含像素 Accuracy、前景 Precision、Recall、F1 和 IoU。TensorBoard 的测试 Images 保存按文件名排序的前 `test_visual_count=20` 张四联图，其中 Overlay 仅在预测区域叠加淡绿色；全部测试预测掩码保存在 `test/<时间戳>/vis/`。
 
 ## 5. 改训练配置
 

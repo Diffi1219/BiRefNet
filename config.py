@@ -213,7 +213,7 @@ class Config():
         self.log_interval = 50
         self.keep_recent = 3
         self.visual_count = 4
-        self.test_visual_count = 10
+        self.test_visual_count = 20
         self.threshold = 0.5
         self.save_last, self.save_step = 50, 5
         legacy_script = Path(__file__).with_name('train.sh')

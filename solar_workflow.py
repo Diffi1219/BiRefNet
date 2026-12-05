@@ -234,8 +234,10 @@ def train_epoch(model, loader, optimizer, scaler, criterion, device, autocast, e
 
 
 @torch.inference_mode()
-def evaluate(model, loader, device, autocast, threshold, *, writer, step, visual_count, stage):
+def evaluate(model, loader, device, autocast, threshold, *, writer, step, visual_count, stage, prediction_dir=None):
     model.eval()
+    if prediction_dir is not None:
+        prediction_dir.mkdir(parents=True, exist_ok=True)
     counts = torch.zeros(4, dtype=torch.long, device=device)
     shown = 0
     for images, targets, label_paths in loader:
@@ -251,6 +253,12 @@ def evaluate(model, loader, device, autocast, threshold, *, writer, step, visual
         counts[1] += predicted.sum() - tp
         counts[2] += truth.sum() - tp
         counts[3] += truth.numel()
+
+        if prediction_dir is not None:
+            masks = predicted[:, 0].cpu().numpy()
+            for mask, label_path in zip(masks, label_paths):
+                destination = prediction_dir / f'{Path(label_path).stem}.png'
+                Image.fromarray(mask.astype(np.uint8) * 255, mode='L').save(destination)
 
         if shown < visual_count:
             count = min(len(images), visual_count - shown)
@@ -277,7 +285,7 @@ def make_panel(image, target, predicted):
     rgb = image.permute(1, 2, 0).numpy() * np.asarray(IMAGE_STD) + np.asarray(IMAGE_MEAN)
     rgb = np.rint(np.clip(rgb, 0, 1) * 255).astype(np.uint8)
     overlay = rgb.copy()
-    overlay[predicted] = np.rint(0.5 * rgb[predicted] + 0.5 * np.array([255, 128, 0])).astype(np.uint8)
+    overlay[predicted] = np.rint(0.6 * rgb[predicted] + 0.4 * np.array([144, 238, 144])).astype(np.uint8)
     height, width = target.shape
     panel = Image.new('RGB', (4 * width, height + 24), '#202020')
     draw = ImageDraw.Draw(panel)
@@ -326,6 +334,7 @@ def test(cfg, run_dir, device, autocast, settings_text):
         scores = evaluate(
             model, loader, device, autocast, cfg.threshold,
             writer=writer, step=epoch, visual_count=cfg.test_visual_count, stage='test',
+            prediction_dir=folder / 'vis',
         )
         write_scores(writer, 'test', scores, epoch)
         logger.info(f'Epoch {epoch} test {format_scores(scores)}')

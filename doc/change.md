@@ -13,7 +13,7 @@
 | 损失 | 等权重 `BCEWithLogits` 和带平滑的前景 Soft IoU。BCE 提供像素监督，Soft IoU 直接约束前景重叠并处理空掩码。禁用末期切换损失。 |
 | 设备与批量 | 单卡 `cuda:0`，BF16 前向，FP32 损失。训练批量为 8，验证与测试批量为 2，加载进程数为 2。 |
 | 输出与续训 | `work_dir/<配置名>/train` 和 `test`。每轮结束保存带 epoch 编号的权重、优化器、调度器、AMP 缩放器状态和全局步。保留最近 3 份及验证前景 IoU 最高的 1 份。同分时保留先达到的 epoch。 |
-| TensorBoard | 训练每 `50` 次优化更新记录 loss 和各组 LR。每轮验证按 epoch 记录指标与前 4 张验证图。测试记录指标与按文件名排序的前 10 张测试四联图，step 为权重 epoch。四联图只写入 TensorBoard。 |
+| TensorBoard | 训练每 `50` 次优化更新记录 loss 和各组 LR。每轮验证按 epoch 记录指标与前 4 张验证图。测试记录指标与按文件名排序的前 20 张测试四联图，step 为权重 epoch。全部测试预测掩码另存到 `test/<时间戳>/vis/`。 |
 
 验证和测试共用 `threshold=0.5`。在配置的输入尺寸上累计整个划分的 TP、FP、FN、TN，报告像素 Accuracy 和光伏板前景的 Precision、Recall、F1、IoU，值域为 0–1。四联图依次为原始 RGB、GT、阈值化预测和橙色预测叠加图。
 

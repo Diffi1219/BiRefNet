@@ -45,6 +45,6 @@ settings = dict(
     keep_recent=3,
     log_interval=50,
     visual_count=4,
-    test_visual_count=10,
+    test_visual_count=20,
     threshold=0.5,
 )
