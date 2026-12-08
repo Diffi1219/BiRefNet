@@ -51,7 +51,7 @@ tensorboard --logdir work_dir/birefnet_r50_solar_general
 | `train/validation/` | Scalars 的 `train/epoch_loss` 和 `val/*`。Images 的四个固定样本用 epoch 切换，两者的 step 都是 epoch |
 | `train/` | `train.log`、最近三个 `epoch_*.pth` 和一个 `best_epoch_*.pth` |
 | `test/<时间戳>/` | `test.log`、TensorBoard 事件文件，以及 `vis/` 中全部测试图片的二值预测掩码。 |
-| `test/<时间戳>/vis/` | 每个测试样本一个 PNG，文件名为原标签文件主名加 `.png`，前景为 255、背景为 0。 |
+| `test/<时间戳>/vis/` | 每个测试样本一个单波段 `.tif`，沿用原标签文件的主名，前景为 255、背景为 0。预测掩码对齐 `test/image/` 中对应原始影像的像素网格，并保留其 GeoTIFF 坐标系和地理变换。 |
 
 表中的目录均位于 `work_dir/<配置文件名>/` 下。`val/*` 和 `test/*` 都包含像素 Accuracy、前景 Precision、Recall、F1 和 IoU。TensorBoard 的测试 Images 保存按文件名排序的前 `test_visual_count=20` 张四联图，其中 Overlay 仅在预测区域叠加淡绿色；全部测试预测掩码保存在 `test/<时间戳>/vis/`。
 

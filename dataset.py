@@ -36,10 +36,11 @@ class_labels_TR_sorted = _class_labels_TR_sorted.split(', ')
 
 
 class MyData(data.Dataset):
-    def __init__(self, datasets, data_size, is_train=True, cfg=None):
+    def __init__(self, datasets, data_size, is_train=True, cfg=None, *, include_image_path=False):
         # data_size is None when using dynamic_size or data_size is manually set to None (for inference in the original size).
         self.config = cfg or config
         self.is_train = is_train
+        self.include_image_path = include_image_path
         self.data_size = data_size
         self.load_all = self.config.load_all
         self.device = self.config.device
@@ -156,8 +157,10 @@ class MyData(data.Dataset):
 
         if self.is_train:
             return image, label, class_label
-        else:
-            return image, label, self.label_paths[index]
+        label_path = self.label_paths[index]
+        if self.include_image_path:
+            return image, label, (label_path, self.image_paths[index])
+        return image, label, label_path
 
     def __len__(self):
         return len(self.image_paths)

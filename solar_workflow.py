@@ -10,7 +10,7 @@ import runpy
 
 from filelock import FileLock
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, TiffImagePlugin
 import torch
 from torch.nn import functional as F
 from torch.utils.data import DataLoader, Subset
@@ -29,6 +29,10 @@ from utils import AverageMeter, Logger, capture_rng_state, check_state_dict, res
 
 REPO_ROOT = Path(__file__).resolve().parent
 AMP_DTYPES = {'no': None, 'fp16': torch.float16, 'bf16': torch.bfloat16}
+GEOTIFF_TAGS = (
+    33550, 33922, 34264,  # Pixel scale, tie points and model transformation.
+    34735, 34736, 34737,  # CRS and raster type keys and their parameters.
+)
 
 
 @dataclass
@@ -90,7 +94,7 @@ def run_from_cli(action):
 
 def make_loader(cfg, split, device, stage):
     training = stage == 'train'
-    dataset = MyData(split, data_size=cfg.size, is_train=training, cfg=cfg)
+    dataset = MyData(split, data_size=cfg.size, is_train=training, cfg=cfg, include_image_path=stage == 'test')
     indices = cfg.sample_indices.get(stage)
     if indices is not None:
         if not indices or min(indices) < 0 or max(indices) >= len(dataset) or len(set(indices)) != len(indices):
@@ -240,7 +244,7 @@ def evaluate(model, loader, device, autocast, threshold, *, writer, step, visual
         prediction_dir.mkdir(parents=True, exist_ok=True)
     counts = torch.zeros(4, dtype=torch.long, device=device)
     shown = 0
-    for images, targets, label_paths in loader:
+    for images, targets, paths in loader:
         with autocast():
             logits = model(images.to(device, non_blocking=True))[-1]
         logits = logits.float()
@@ -255,10 +259,13 @@ def evaluate(model, loader, device, autocast, threshold, *, writer, step, visual
         counts[3] += truth.numel()
 
         if prediction_dir is not None:
+            label_paths, image_paths = paths
             masks = predicted[:, 0].cpu().numpy()
-            for mask, label_path in zip(masks, label_paths):
-                destination = prediction_dir / f'{Path(label_path).stem}.png'
-                Image.fromarray(mask.astype(np.uint8) * 255, mode='L').save(destination)
+            for mask, label_path, image_path in zip(masks, label_paths, image_paths):
+                destination = prediction_dir / f'{Path(label_path).stem}.tif'
+                save_prediction_tif(mask, image_path, destination)
+        else:
+            label_paths = paths
 
         if shown < visual_count:
             count = min(len(images), visual_count - shown)
@@ -269,6 +276,21 @@ def evaluate(model, loader, device, autocast, threshold, *, writer, step, visual
                 panel = make_panel(image, target[0].numpy() > 0.5, mask)
                 writer.add_image(f'{stage}/{shown:02d}_{name}', panel, step, dataformats='HWC')
     return segmentation_scores(*counts.tolist())
+
+
+def save_prediction_tif(mask, image_path, destination):
+    prediction = Image.fromarray(mask.astype(np.uint8) * 255)
+    georeference = TiffImagePlugin.ImageFileDirectory_v2()
+    with Image.open(image_path) as source:
+        if prediction.size != source.size:
+            prediction = prediction.resize(source.size, Image.Resampling.NEAREST)
+        source_tags = getattr(source, 'tag_v2', None)
+        if source_tags is not None:
+            for tag in GEOTIFF_TAGS:
+                if tag in source_tags:
+                    georeference.tagtype[tag] = source_tags.tagtype[tag]
+                    georeference[tag] = source_tags[tag]
+    prediction.save(destination, tiffinfo=georeference, compression='tiff_deflate')
 
 
 def segmentation_scores(tp, fp, fn, pixels):
